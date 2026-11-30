@@ -70,6 +70,17 @@ window.OpenMeConfig = {
     '/raiony/sviatoshynskyi-raion/': '/ru/raiony/svyatoshinskiy-raion/',
     '/ru/raiony/svyatoshinskiy-raion/': '/raiony/sviatoshynskyi-raion/',
     '/raiony/dniprovskyi-raion/': '/ru/raiony/dneprovskiy-raion/',
-    '/ru/raiony/dneprovskiy-raion/': '/raiony/dniprovskyi-raion/'
+    '/ru/raiony/dneprovskiy-raion/': '/raiony/dniprovskyi-raion/',
+    /* SEO landing pages (seo-improvements) */
+    '/tsiny-vidkryttia-zamkiv/': '/ru/tseny-vskrytie-zamkov/',
+    '/ru/tseny-vskrytie-zamkov/': '/tsiny-vidkryttia-zamkiv/',
+    '/vidkryttia-zamkiv-vnochi/': '/ru/vskrytie-zamkov-nochyu/',
+    '/ru/vskrytie-zamkov-nochyu/': '/vidkryttia-zamkiv-vnochi/',
+    '/kliuch-zlamavsia-v-zamku/': '/ru/klyuch-slomalsya-v-zamke/',
+    '/ru/klyuch-slomalsya-v-zamke/': '/kliuch-zlamavsia-v-zamku/',
+    '/raiony/livyi-bereh/': '/ru/raiony/levyy-bereg/',
+    '/ru/raiony/levyy-bereg/': '/raiony/livyi-bereh/',
+    '/raiony/pravyi-bereh/': '/ru/raiony/pravyy-bereg/',
+    '/ru/raiony/pravyy-bereg/': '/raiony/pravyi-bereh/'
   }
 };
