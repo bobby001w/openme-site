@@ -39,7 +39,9 @@ class PageParser(HTMLParser):
         self.anchors = []        # hrefs
         self.h1 = []
         self.jsonld = []
-        self.faq = []            # (question, answer)
+        self.faq = []            # (question, answer) — every <details> on the page
+        self.faq_section = []    # only those inside <section id="faq">
+        self._faq_section = False
         self._stack = []
         self._buf = {}
         self._in_title = False
@@ -79,6 +81,8 @@ class PageParser(HTMLParser):
                 self._skip += 1
         elif tag == "style":
             self._skip += 1
+        elif tag == "section" and a.get("id") == "faq":
+            self._faq_section = True
         elif tag == "details":
             self._details_depth += 1
             self._summary = None
@@ -108,10 +112,15 @@ class PageParser(HTMLParser):
         elif tag == "details" and self._details_depth:
             self._details_depth -= 1
             if self._summary is not None:
-                self.faq.append((norm_space(self._summary), norm_space(self._answer_buf)))
+                item = (norm_space(self._summary), norm_space(self._answer_buf))
+                self.faq.append(item)
+                if self._faq_section:
+                    self.faq_section.append(item)
             self._summary = None
         elif tag == "main" and self._in_main:
             self._in_main -= 1
+        elif tag == "section" and self._faq_section:
+            self._faq_section = False
 
     def handle_data(self, data):
         if self._in_title:
@@ -215,7 +224,7 @@ def analyse(f):
         "jsonld_ok": ld_ok,
         "jsonld_errors": ld_errors,
         "jsonld_types": sorted(set(ld_types)),
-        "faq_visible": p.faq,
+        "faq_visible": p.faq_section or p.faq,
         "faq_ld": [(norm_space(q.get("name")), norm_space(q.get("acceptedAnswer", {}).get("text")))
                    for q in (faq_ld or {}).get("mainEntity", [])] if faq_ld else None,
         "anchors": p.anchors,
