@@ -1800,3 +1800,21 @@ body.nav-open .mobile-call-bar{display:none !important}
 }
 
 
+/* SEO: short answer block under the hero (seo-improvements) */
+.answer-section{padding-top:8px;padding-bottom:8px}
+.answer-box{margin:18px 0 10px;padding:18px 20px;border-radius:18px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--gold)}
+.answer-box p{margin:0;color:var(--text);font-size:1.02rem;line-height:1.65}
+.answer-box a[href^="tel:"]{color:var(--gold-2);font-weight:800;white-space:nowrap;text-decoration:none}
+.answer-box a[href^="tel:"]:hover,.answer-box a[href^="tel:"]:focus-visible{text-decoration:underline}
+@media (max-width:768px){.answer-box{padding:16px;border-radius:16px}.answer-box p{font-size:1rem}}
+/* SEO: visible breadcrumbs on new landing pages (seo-improvements) */
+.breadcrumbs ol{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0 14px;padding:0;font-size:14px;color:var(--muted)}
+.breadcrumbs li+li::before{content:"/";margin-right:6px;opacity:.55}
+.breadcrumbs a{color:var(--muted);text-decoration:none}
+.breadcrumbs a:hover,.breadcrumbs a:focus-visible{color:var(--gold-2);text-decoration:underline}
+.breadcrumbs [aria-current="page"]{color:var(--text)}
+/* SEO: readable in-text links in new copy (seo-improvements) */
+.landing-copy a,.text-link{color:var(--accent-strong);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.landing-copy a:hover,.landing-copy a:focus-visible,.text-link:hover,.text-link:focus-visible{color:var(--gold-2)}
+/* a11y: visible keyboard focus on FAQ questions (outline:none above hid it); keyboard-only, no change for mouse/touch */
+.faq summary:focus-visible{outline:2px solid rgba(72,197,255,0.9);outline-offset:4px;border-radius:6px}
