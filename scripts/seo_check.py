@@ -137,7 +137,7 @@ class PageParser(HTMLParser):
             if self._in_summary:
                 self._summary += data
             else:
-                self._answer_buf += " " + data
+                self._answer_buf += data
         if self._in_main:
             self.text_main.append(data)
         if not self._in_title:
