@@ -54,6 +54,7 @@ class PageParser(HTMLParser):
         self._in_summary = False
         self._answer_buf = ""
         self.text_main = []
+        self.text_all = []
         self._in_main = 0
         self._skip = 0
 
@@ -139,6 +140,8 @@ class PageParser(HTMLParser):
                 self._answer_buf += " " + data
         if self._in_main:
             self.text_main.append(data)
+        if not self._in_title:
+            self.text_all.append(data)
 
 
 def tracked_html():
@@ -201,7 +204,7 @@ def analyse(f):
     canon = [h for rel, h, _ in p.links if rel == "canonical"]
     hreflang = {hl: h for rel, h, hl in p.links if rel == "alternate" and hl}
     ld_ok, ld_types, faq_ld = True, [], None
-    ld_errors = []
+    ld_errors, ld_objects = [], []
     for block in p.jsonld:
         try:
             data = json.loads(block)
@@ -209,6 +212,7 @@ def analyse(f):
             ld_ok = False
             ld_errors.append(str(e))
             continue
+        ld_objects.append(data)
         flatten_types(data, ld_types)
         faq_ld = faq_ld or find_faqpage(data)
     words = len(re.findall(r"\w+", " ".join(p.text_main)))
@@ -229,7 +233,51 @@ def analyse(f):
                    for q in (faq_ld or {}).get("mainEntity", [])] if faq_ld else None,
         "anchors": p.anchors,
         "words_main": words,
+        "ld_objects": ld_objects,
+        "text_all": norm_space(" ".join(p.text_all)),
     }
+
+
+def price_visible(price, text):
+    """'1200' must appear as 1200 / 1 200 next to грн/₴ or after від/от."""
+    n = str(price)
+    variants = {n}
+    if len(n) > 3:
+        variants.add(n[:-3] + " " + n[-3:])
+        variants.add(n[:-3] + " " + n[-3:])
+    for v in variants:
+        if re.search(r"(від|от|Від|От)\s+" + re.escape(v) + r"(?!\d)", text) or \
+           re.search(r"(?<!\d)" + re.escape(v) + r"\s*(грн|₴)", text):
+            return True
+    return False
+
+
+def check_structured(p, err):
+    for obj in p["ld_objects"]:
+        t = obj.get("@type")
+        types = t if isinstance(t, list) else [t]
+        if "Service" in types:
+            price = (obj.get("offers") or {}).get("price")
+            if price and not price_visible(price, p["text_all"]):
+                err(p, f"Service offers.price {price} not found in visible text")
+            prov = obj.get("provider") or {}
+            if prov.get("@type") != "Locksmith":
+                err(p, f"Service.provider @type is {prov.get('@type')!r}, expected 'Locksmith'")
+        if "Locksmith" in types or ("Service" in types and obj.get("provider")):
+            biz = obj if "Locksmith" in types else obj["provider"]
+            if biz.get("telephone") != "+380800301521":
+                err(p, f"business telephone {biz.get('telephone')!r}")
+            hours = biz.get("openingHoursSpecification") or {}
+            if biz.get("@type") == "Locksmith" and not (hours.get("opens") == "00:00" and hours.get("closes") == "23:59"
+                                                         and len(hours.get("dayOfWeek", [])) == 7):
+                err(p, "Locksmith openingHoursSpecification is not 24/7")
+        if "BreadcrumbList" in types:
+            items = obj.get("itemListElement", [])
+            if not items or items[-1].get("item") != p["url"]:
+                err(p, "BreadcrumbList last item is not the page URL")
+            for it in items:
+                if not link_target_exists(it.get("item", "")):
+                    err(p, f"BreadcrumbList item missing: {it.get('item')}")
 
 
 def link_target_exists(href):
@@ -282,6 +330,7 @@ def main():
             err(p, f"canonical {p['canonical']} != self")
         if not p["jsonld_ok"]:
             err(p, f"invalid JSON-LD: {p['jsonld_errors']}")
+        check_structured(p, err)
         if p["faq_ld"] is not None and p["faq_ld"] != p["faq_visible"]:
             err(p, "FAQPage JSON-LD differs from visible FAQ")
         if p["faq_visible"] and p["faq_ld"] is None:
