@@ -1,7 +1,169 @@
-document.addEventListener('DOMContentLoaded',()=>{
+// TODO: Replace with the public reCAPTCHA v3 site key from Google reCAPTCHA Admin.
+const RECAPTCHA_SITE_KEY = '6LdG3JUtAAAAAJCOZ9uaGVPKRTtFOVJpnbjqbMiQ';
+
+// Same-origin Cloudflare Worker endpoint that verifies reCAPTCHA tokens server-side.
+const VERIFY_ENDPOINT = '/verify-recaptcha';
+
+// TODO: Replace TODO_CONVERSION_LABEL with the Google Ads conversion label.
+const CONVERSION_SEND_TO = 'AW-18284001272/cG34CMW90eYcEPjvvo5E';
+
+// Minimum reCAPTCHA v3 score required before sending the Google Ads conversion.
+const SCORE_THRESHOLD = 0.5;
+
+const initPhoneClickTracking = (() => {
+const PHONE_CLICK_ACTION = 'phone_click';
+let recaptchaReadyPromise = null;
+let recaptchaScriptRequested = false;
+
+function isRecaptchaConfigured() {
+  return Boolean(RECAPTCHA_SITE_KEY && !RECAPTCHA_SITE_KEY.startsWith('TODO_'));
+}
+
+function isConversionConfigured() {
+  return Boolean(CONVERSION_SEND_TO && !CONVERSION_SEND_TO.includes('TODO_'));
+}
+
+function getExistingRecaptchaScript() {
+  return Array.from(document.querySelectorAll('script[src*="recaptcha/api.js"]')).find(script => script.src.includes('recaptcha/api.js'));
+}
+
+function ensureRecaptchaScript() {
+  if (recaptchaScriptRequested) {
+    return getExistingRecaptchaScript();
+  }
+
+  recaptchaScriptRequested = true;
+
+  if (!isRecaptchaConfigured()) {
+    return null;
+  }
+
+  const existingScript = getExistingRecaptchaScript();
+  if (existingScript) {
+    return existingScript;
+  }
+
+  const script = document.createElement('script');
+  script.src = 'https://www.google.com/recaptcha/api.js?render=' + encodeURIComponent(RECAPTCHA_SITE_KEY);
+  script.async = true;
+  script.defer = true;
+  script.dataset.openmeRecaptcha = 'true';
+  document.head.appendChild(script);
+
+  return script;
+}
+
+function waitForRecaptcha() {
+  if (!isRecaptchaConfigured()) {
+    return Promise.reject(new Error('reCAPTCHA site key is not configured'));
+  }
+
+  if (window.grecaptcha && typeof window.grecaptcha.ready === 'function' && typeof window.grecaptcha.execute === 'function') {
+    return new Promise(resolve => {
+      window.grecaptcha.ready(() => resolve(window.grecaptcha));
+    });
+  }
+
+  if (recaptchaReadyPromise) {
+    return recaptchaReadyPromise;
+  }
+
+  recaptchaReadyPromise = new Promise((resolve, reject) => {
+    function resolveWhenReady() {
+      if (!window.grecaptcha || typeof window.grecaptcha.ready !== 'function') {
+        reject(new Error('reCAPTCHA API is unavailable'));
+        return;
+      }
+
+      window.grecaptcha.ready(() => resolve(window.grecaptcha));
+    }
+
+    const script = getExistingRecaptchaScript();
+    if (!script) {
+      reject(new Error('reCAPTCHA script was not requested'));
+      return;
+    }
+
+    script.addEventListener('load', resolveWhenReady, { once: true });
+    script.addEventListener('error', () => reject(new Error('Failed to load reCAPTCHA API')), { once: true });
+    if (window.grecaptcha) {
+      resolveWhenReady();
+    }
+  }).catch(error => {
+    recaptchaReadyPromise = null;
+    throw error;
+  });
+
+  return recaptchaReadyPromise;
+}
+
+async function trackPhoneClickConversion() {
+  try {
+    if (!isRecaptchaConfigured() || !isConversionConfigured() || typeof window.fetch !== 'function') {
+      return;
+    }
+
+    const grecaptcha = await waitForRecaptcha();
+    const token = await grecaptcha.execute(RECAPTCHA_SITE_KEY, { action: PHONE_CLICK_ACTION });
+    const response = await fetch(VERIFY_ENDPOINT, {
+      method: 'POST',
+      credentials: 'same-origin',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ token })
+    });
+
+    if (!response.ok) {
+      return;
+    }
+
+    const result = await response.json();
+    const score = typeof result.score === 'number' ? result.score : Number(result.score);
+
+    if (result.success === true && score > SCORE_THRESHOLD && typeof window.gtag === 'function') {
+      window.gtag('event', 'conversion', { send_to: CONVERSION_SEND_TO });
+    }
+  } catch (error) {
+    // The phone call must never depend on analytics verification.
+  }
+}
+
+function attachPhoneClickHandlers() {
+  const links = Array.from(document.querySelectorAll('a[href^="tel:"]'));
+
+  links.forEach(link => {
+    if (link.dataset.phoneClickTrackingAttached === 'true') {
+      return;
+    }
+
+    link.dataset.phoneClickTrackingAttached = 'true';
+    link.addEventListener('click', () => {
+      void trackPhoneClickConversion();
+    });
+  });
+}
+
+return function initPhoneClickTracking() {
+  if (document.documentElement.dataset.phoneClickTrackingAttached === 'true') {
+    return;
+  }
+
+  document.documentElement.dataset.phoneClickTrackingAttached = 'true';
+  ensureRecaptchaScript();
+  attachPhoneClickHandlers();
+
+  void waitForRecaptcha().catch(() => {});
+};
+})();
+
+function initOpenMeApp(){
   const cfg = window.OpenMeConfig || {};
   const lang = document.documentElement.lang || 'uk';
-  const phoneLabel = lang.startsWith('ru') ? 'Позвонить мастеру' : 'Зателефонувати майстру';
+  const phoneHref = 'tel:+380800301521';
+  const callDescription = lang.startsWith('ru') ? 'Звонки бесплатные' : 'Дзвінки безкоштовні';
+  const phoneLabel = `<span class="mobile-call-main">0 800 301 521</span><span class="mobile-call-sub">${callDescription}</span>`;
   const telegramLabel = 'Telegram';
   const whatsappLabel = 'WhatsApp';
 
@@ -26,11 +188,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   // Mobile quick-action panel: ensure bottom call button and a top mobile messenger bar
   let existingMobileBar = document.querySelector('.mobile-call-bar');
   if (existingMobileBar) {
-    existingMobileBar.innerHTML = `<a class="btn-call" href="tel:${cfg.phone}">${phoneLabel}</a>`;
+    existingMobileBar.innerHTML = `<a class="btn-call" href="${phoneHref}">${phoneLabel}</a>`;
   } else {
     const mobileBar = document.createElement('div');
     mobileBar.className = 'mobile-call-bar';
-    mobileBar.innerHTML = `<a class="btn-call" href="tel:${cfg.phone}">${phoneLabel}</a>`;
+    mobileBar.innerHTML = `<a class="btn-call" href="${phoneHref}">${phoneLabel}</a>`;
     document.body.appendChild(mobileBar);
   }
 
@@ -367,6 +529,14 @@ document.addEventListener('DOMContentLoaded',()=>{
     a.replaceWith(article);
   });
 
+  initPhoneClickTracking();
+
   // Ensure body doesn't scroll when nav open
   window.addEventListener('beforeunload', ()=>document.body.classList.remove('nav-open'));
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initOpenMeApp);
+} else {
+  initOpenMeApp();
+}
